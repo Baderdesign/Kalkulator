@@ -143,6 +143,9 @@ aside{position:sticky;top:calc(env(safe-area-inset-top, 0px) + 16px)}
 .opts{padding:0 18px 18px;display:grid;gap:10px}
 .opts .check{padding:0;font-size:13.5px;flex-wrap:nowrap;align-items:flex-start}
 .opts .check input{flex:none;margin-top:1px}
+.opts .mgrow{align-items:center;background:var(--resin-soft);border-radius:8px;padding:10px 12px!important}
+.opts .mgrow input[type=checkbox]{margin-top:0}
+.opts .mgrow .field input{margin:0}
 .docbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .docbtns button{width:100%}
 .toast{font-size:13px;color:var(--resin);min-height:1.2em}
@@ -308,6 +311,7 @@ html.cloud .tabs button.cloudonly{display:block}
         </div>
         <div class="opts">
           <div class="check"><input type="checkbox" id="round5" checked><label for="round5">Total auf 5 Rappen runden</label></div>
+          <div class="check mgrow"><input type="checkbox" id="mgOn" checked><label for="mgOn"><b>Gewinn auf gesamten Betrag</b><small class="note" style="display:block">nur intern, steckt in den Preisen</small></label><div class="field" style="width:100px;margin-left:auto"><input id="mgPct" type="number" min="0" step="1" inputmode="decimal" aria-label="Gewinn in Prozent"><span class="unit">%</span></div></div>
           <div class="docbtns">
             <button class="btn primary" id="pdfO" type="button">Offerte</button>
             <button class="btn primary" id="pdfR" type="button">Rechnung</button>
@@ -596,7 +600,7 @@ function buildP(){
       <label>Ansatz<div class="field"><input id="p-rate-${i}" type="number" min="0" step="0.5" inputmode="decimal" value="${esc(it.rate)}"><span class="unit">CHF</span></div></label>
       <span class="amt" id="p-amt-${i}">0.00</span>
       <button class="iconbtn" type="button" aria-label="Position entfernen" id="p-del-${i}">×</button>
-      <span class="mgchk"><input type="checkbox" id="p-mg-${i}"${it.mg!==false?' checked':''}><label for="p-mg-${i}">+ ${fmtQ(n(state.prices.marge))} % Gewinn auf diese Position</label></span>`;
+      <span class="mgchk"${state.mgOn!==false?' hidden':''}><input type="checkbox" id="p-mg-${i}"${it.mg!==false?' checked':''}><label for="p-mg-${i}">+ ${fmtQ(n(state.prices.marge))} % Gewinn auf diese Position</label></span>`;
     box.appendChild(el);
     $(`p-mg-${i}`).addEventListener('change',e=>{it.mg=e.target.checked;calc();});
     $(`p-txt-${i}`).addEventListener('input',e=>{it.txt=e.target.value;calc();});
@@ -634,7 +638,7 @@ function buildSettings(){
   h+=`<label style="align-self:end"><button class="btn" type="button" id="resetPrices">Preise auf Preisliste zurücksetzen</button></label>`;
   box.innerHTML=h;
   const bind=(id,fn)=>$(id).addEventListener('input',e=>{fn(e.target.value);calc();});
-  bind('p-marge',v=>p.marge=n(v));
+  bind('p-marge',v=>{p.marge=n(v);$('mgPct').value=v;});
   SIZES.forEach(s=>{bind('pgs-'+s.id,v=>p.g_std[s.id]=n(v));bind('pgv-'+s.id,v=>p.g_vc[s.id]=n(v));});
   bind('p-zu',v=>p.g_zuschlag=n(v)); bind('p-svg',v=>p.svgMin=n(v));
   bind('p-guelt',v=>p.gueltTage=Math.round(n(v))); bind('p-zahl',v=>p.zahlTage=Math.round(n(v)));
@@ -663,20 +667,21 @@ $('logoDel').addEventListener('click',()=>{state.firma.logo='';$('f-logo').value
 
 /* ---------- Positionen fürs Dokument (eine Quelle für Anzeige, PDF und Text) ---------- */
 function buildLines(){
-  const p=state.prices, m=1+n(p.marge)/100, L=[]; let sub=0, eligAmt=0;
+  const p=state.prices, m=1+n(p.marge)/100, mgAll=state.mgOn!==false, L=[]; let sub=0, eligAmt=0;
+  const is3D=it=>it.d3||/^3D-Druck/.test(it.txt||'');
   const add=(o,base,elig)=>{ // base = Einzelpreis ohne Gewinn
     const dr=elig?base*m:base, amt=r2(o.qty*dr);
     if(elig){sub+=o.qty*base; eligAmt+=amt;}
     L.push(Object.assign(o,{rate:dr,amt,mg:elig}));
   };
   FR.forEach(r=>{const q=n(state.fr[r.k])/r.div; if(q>0) add({grp:'fr',txt:r.pdf,qty:q,unit:r.docUnit},n(p[r.k]),true);});
-  const gElig=p.margeGravur!==false;
+  const gElig=mgAll||p.margeGravur!==false;
   state.g.forEach(it=>{
     const q=Math.max(0,Math.round(n(it.qty))), s=SIZES.find(x=>x.id===it.size);
     if(q>0) add({grp:'g',txt:`Gravur Holz ${s.label}, ${MACH_PDF[it.vc?1:0]}, Schrift: ${FONTS[+it.font]||FONTS[0]}`,qty:q,unit:'Stk.'},gUnit(it),gElig);
   });
   if(state.svgOn && n(state.svgAmt)>0) add({grp:'svg',txt:'SVG / DXF Vorlage vorbereiten, bearbeiten und anpassen',qty:1,unit:'Pauschal'},n(state.svgAmt),true);
-  state.p.forEach(it=>{const q=n(it.qty),u=n(it.rate); if(q>0&&u>0) add({grp:'p',txt:it.txt||'Position',qty:q,unit:it.unit||'Stk.'},u,it.mg!==false);});
+  state.p.forEach(it=>{const q=n(it.qty),u=n(it.rate); if(q>0&&u>0) add({grp:'p',txt:it.txt||'Position',qty:q,unit:it.unit||'Stk.'},u,!is3D(it)&&(mgAll||it.mg!==false));});
   const gewinn=r2(eligAmt-sub); // Gewinn steckt immer in den Preisen, nie als eigener Posten
   const netto=r2(L.reduce((a,x)=>a+x.amt,0));
   const mwst=p.mwstOn?r2(netto*n(p.mwstSatz)/100):0;
@@ -702,7 +707,7 @@ function calc(){
   FR.forEach(r=>{$('amt-'+r.k).textContent=fmt(n(state.fr[r.k])/r.div*n(p[r.k]));});
   state.g.forEach((it,i)=>{const a=$('g-amt-'+i); if(a) a.textContent=fmt(Math.max(0,Math.round(n(it.qty)))*gUnit(it));});
   state.p.forEach((it,i)=>{const a=$('p-amt-'+i); if(a) a.textContent=fmt(n(it.qty)*n(it.rate));});
-  $('tagMarge').textContent='+ '+fmtQ(n(p.marge))+' % Gewinn (auf alles)';
+  $('tagMarge').textContent='+ '+fmtQ(n(p.marge))+' % Gewinn';
   const low=state.svgOn && n(state.svgAmt)<n(p.svgMin);
   $('svgNote').textContent=low?`Unter der Pauschale von ${fmt(n(p.svgMin))} CHF`:`Pauschal je nach Zeitaufwand, ab ${fmt(n(p.svgMin))} CHF`;
   $('svgNote').className='note'+(low?' warn':'');
@@ -983,7 +988,7 @@ $('d3-take').addEventListener('click',()=>{
   calc3d();
   if(!(D3.unit>0)){toast3('Zuerst Filament, Druck- oder Arbeitszeit eintragen.');return;}
   const nm=(state.d3.name||'').trim();
-  state.p.push({txt:'3D-Druck'+(nm?': '+nm:''),qty:D3.qty,unit:'Stk.',rate:D3.unit,mg:false});
+  state.p.push({txt:'3D-Druck'+(nm?': '+nm:''),qty:D3.qty,unit:'Stk.',rate:D3.unit,mg:false,d3:true});
   buildP();calc();showTab('werk');
   toast('3D-Druck als Position übernommen ('+D3.qty+' × '+fmt(D3.unit)+' CHF).');
   const el=$('h-po'); if(el) el.scrollIntoView({block:'start',behavior:'smooth'});
@@ -1224,6 +1229,8 @@ $('addP').addEventListener('click',()=>{state.p.push({txt:'',qty:1,unit:'Std.',r
 $('svgOn').addEventListener('change',e=>{state.svgOn=e.target.checked;calc();});
 $('svgAmt').addEventListener('input',e=>{state.svgAmt=e.target.value;calc();});
 $('round5').addEventListener('change',e=>{state.round5=e.target.checked;calc();});
+$('mgOn').addEventListener('change',e=>{state.mgOn=e.target.checked;buildP();calc();});
+$('mgPct').addEventListener('input',e=>{state.prices.marge=n(e.target.value);const s=$('p-marge');if(s)s.value=e.target.value;calc();});
 $('pdfO').addEventListener('click',()=>openDoc('O'));
 $('pdfR').addEventListener('click',()=>openDoc('R'));
 $('pdfA').addEventListener('click',()=>openDoc('R',{anz:true}));
@@ -1240,7 +1247,7 @@ $('copy').addEventListener('click',()=>{
 });
 
 function init(){
-  $('svgOn').checked=!!state.svgOn; $('svgAmt').value=state.svgAmt; $('round5').checked=state.round5!==false;
+  $('svgOn').checked=!!state.svgOn; $('svgAmt').value=state.svgAmt; $('round5').checked=state.round5!==false; $('mgOn').checked=state.mgOn!==false; $('mgPct').value=state.prices.marge;
   ['firma','kontakt','strasse','nr','plz','ort'].forEach(k=>bindText('k-'+k,state.kunde,k));
   ['projekt','datum','nrO','nrR','bem','refO','anz','anzTyp','anzErh','anzRef'].forEach(k=>bindText('d-'+k,state.doc,k));
   ['name','inhaber','strasse','nr','plz','ort','tel','mail','web','iban','mwstnr'].forEach(k=>bindText('f-'+k,state.firma,k));
@@ -1256,7 +1263,7 @@ const normUrl=u=>{u=String(u||'').trim();if(!u)return '';if(!/^https?:\/\//i.tes
 const cfgGet=()=>{let c={};try{c=JSON.parse(localStorage.getItem(CFG_KEY))||{};}catch(e){} if(c.url) c.url=normUrl(c.url); return c;};
 const cfgSet=c=>{try{localStorage.setItem(CFG_KEY,JSON.stringify(c));}catch(e){}};
 function cmsg(m,err){const t=$('c-msg');t.textContent=m||'';t.className='toast'+(err?' err':'');}
-const SNAP_KEYS=['fr','g','p','svgOn','svgAmt','round5','einr','kunde','doc','prices'];
+const SNAP_KEYS=['fr','g','p','svgOn','svgAmt','round5','mgOn','kunde','doc','prices'];
 const settingsPayload=()=>({firma:state.firma,prices:state.prices,d3rates:state.d3&&state.d3.rates,nrO:state.doc.nrO,nrR:state.doc.nrR});
 const errText=e=>(e&&(e.message||e.error_description))||'Unbekannter Fehler';
 
