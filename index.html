@@ -144,6 +144,11 @@ aside{position:sticky;top:calc(env(safe-area-inset-top, 0px) + 16px)}
 .opts{padding:0 18px 18px;display:grid;gap:10px}
 .opts .check{padding:0;font-size:13.5px;flex-wrap:nowrap;align-items:flex-start}
 .opts .check input{flex:none;margin-top:1px}
+.opts .mgbox{background:var(--resin-soft);border-radius:8px;padding:10px 12px;display:grid;gap:10px}
+.mgview{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.mgview button{font:600 13px var(--f-body);padding:8px 6px;border-radius:7px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer}
+.mgview button[aria-pressed="true"]{border-color:var(--resin);background:var(--resin);color:var(--on-resin)}
+.line.mgline{color:var(--resin);font-weight:600}
 .opts .mgrow{align-items:center;background:var(--resin-soft);border-radius:8px;padding:10px 12px!important}
 .opts .mgrow input[type=checkbox]{margin-top:0}
 .opts .mgrow .field input{margin:0}
@@ -312,7 +317,13 @@ html.cloud .tabs button.cloudonly{display:block}
         </div>
         <div class="opts">
           <div class="check"><input type="checkbox" id="round5" checked><label for="round5">Total auf 5 Rappen runden</label></div>
-          <div class="check mgrow"><input type="checkbox" id="mgOn" checked><label for="mgOn"><b>Gewinn auf gesamten Betrag</b><small class="note" style="display:block">nur intern · aus = bei jeder Position wählen</small></label><div class="field" style="width:118px;flex:none;margin-left:auto"><input id="mgPct" style="width:56px;min-width:0" type="number" min="0" step="1" inputmode="decimal" aria-label="Gewinn in Prozent"><span class="unit">%</span></div></div>
+          <div class="mgbox">
+          <div class="check mgrow" style="background:none;padding:0!important"><input type="checkbox" id="mgOn" checked><label for="mgOn"><b>Gewinn auf gesamten Betrag</b><small class="note" style="display:block">nur intern · aus = bei jeder Position wählen</small></label><div class="field" style="width:118px;flex:none;margin-left:auto"><input id="mgPct" style="width:56px;min-width:0" type="number" min="0" step="1" inputmode="decimal" aria-label="Gewinn in Prozent"><span class="unit">%</span></div></div>
+            <div class="mgview" role="group" aria-label="Gewinn anzeigen">
+              <button type="button" data-v="pos">In den Positionen</button>
+              <button type="button" data-v="sep">Unten separat</button>
+            </div>
+          </div>
           <div class="docbtns">
             <button class="btn primary" id="pdfO" type="button">Offerte</button>
             <button class="btn primary" id="pdfR" type="button">Rechnung</button>
@@ -676,7 +687,7 @@ function buildLines(){
   const add=(o,base,elig)=>{ // base = Einzelpreis ohne Gewinn
     const dr=elig?base*m:base, amt=r2(o.qty*dr);
     if(elig){sub+=o.qty*base; eligAmt+=amt;}
-    L.push(Object.assign(o,{rate:dr,amt,mg:elig}));
+    L.push(Object.assign(o,{rate:dr,amt,mg:elig,base,baseAmt:r2(o.qty*base)}));
   };
   FR.forEach(r=>{const q=n(state.fr[r.k])/r.div; if(q>0) add({grp:'fr',txt:r.pdf,qty:q,unit:r.docUnit},n(p[r.k]),true);});
   const gElig=mgAll||p.margeGravur!==false;
@@ -710,7 +721,7 @@ function calc(){
   const p=state.prices;
   FR.forEach(r=>{$('amt-'+r.k).textContent=fmt(n(state.fr[r.k])/r.div*n(p[r.k]));});
   state.g.forEach((it,i)=>{const a=$('g-amt-'+i); if(a) a.textContent=fmt(Math.max(0,Math.round(n(it.qty)))*gUnit(it));});
-  state.p.forEach((it,i)=>{const a=$('p-amt-'+i); if(!a) return; const el=!(it.d3||/^3D-Druck/.test(it.txt||''))&&(state.mgOn!==false||it.mg!==false); const base=n(it.qty)*n(it.rate); a.innerHTML=el?fmt(base*(1+n(p.marge)/100))+'<small class="note" style="display:block;font-family:var(--f-body)">mit Gewinn</small>':fmt(base);});
+  state.p.forEach((it,i)=>{const a=$('p-amt-'+i); if(!a) return; const el=state.mgView!=='sep'&&!(it.d3||/^3D-Druck/.test(it.txt||''))&&(state.mgOn!==false||it.mg!==false); const base=n(it.qty)*n(it.rate); a.innerHTML=el?fmt(base*(1+n(p.marge)/100))+'<small class="note" style="display:block;font-family:var(--f-body)">mit Gewinn</small>':fmt(base);});
   $('tagMarge').textContent='+ '+fmtQ(n(p.marge))+' % Gewinn';
   const low=state.svgOn && n(state.svgAmt)<n(p.svgMin);
   $('svgNote').textContent=low?`Unter der Pauschale von ${fmt(n(p.svgMin))} CHF`:`Pauschal je nach Zeitaufwand, ab ${fmt(n(p.svgMin))} CHF`;
@@ -719,15 +730,24 @@ function calc(){
   R=buildLines();
   const S=[];
   if(!R.L.length) S.push(['Noch keine Positionen erfasst',0,'muted']);
-  R.L.forEach(x=>S.push([esc(x.txt)+`<small class="q">${fmtQ(x.qty)} ${esc(x.unit)} × ${fmt(x.rate)}${x.mg?' · inkl. Gewinn':''}</small>`,x.amt,'pos']));
+  const sep=state.mgView==='sep';
+  if(sep){
+    R.L.forEach(x=>S.push([esc(x.txt)+`<small class="q">${fmtQ(x.qty)} ${esc(x.unit)} × ${fmt(x.base)}</small>`,x.baseAmt,'pos']));
+    const ges=r2(R.L.reduce((a,x)=>a+x.baseAmt,0));
+    S.push(['Gesamtbetrag (ohne Gewinn)',ges,'sep']);
+    S.push(['Gewinn '+fmtQ(n(p.marge))+' % <small class="q">nur intern, nicht auf dem PDF</small>',r2(R.netto-ges),'mgline']);
+  }else{
+    R.L.forEach(x=>S.push([esc(x.txt)+`<small class="q">${fmtQ(x.qty)} ${esc(x.unit)} × ${fmt(x.rate)}${x.mg?' · inkl. Gewinn':''}</small>`,x.amt,'pos']));
+  }
   S.push(['Zwischensumme',R.netto,'sep']);
   if(p.mwstOn) S.push(['MWST '+fmtQ(n(p.mwstSatz))+' %',R.mwst,'']);
   if(Math.abs(R.rund)>0.0001) S.push(['Rundung',R.rund,'muted']);
+  document.querySelectorAll('.mgview button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===(state.mgView==='sep'?'sep':'pos'))));
   const AZ=anzInfo();
   if(AZ.a>0){S.push(['Anzahlung'+(AZ.pct!==null?' '+fmtQ(AZ.pct)+' %':''),AZ.a,'muted sep2']);S.push(['Restzahlung nach Abschluss',AZ.restO,'muted']);}
   if(AZ.erh>0){S.push(['Abzüglich erhaltene Anzahlung',-AZ.erh,'sep2']);S.push(['Noch zu bezahlen (Schlussrechnung)',AZ.rest,'sep']);}
   $('pdfA').hidden=!(AZ.a>0);
-  if(R.gewinn>0){S.push(['Kosten ohne Gewinn (intern)',R.kosten,'muted sep2']);S.push(['davon Gewinn '+fmtQ(n(p.marge))+' % (intern)',R.gewinn,'muted']);}
+  if(!sep&&R.gewinn>0){S.push(['Kosten ohne Gewinn (intern)',R.kosten,'muted sep2']);S.push(['davon Gewinn '+fmtQ(n(p.marge))+' % (intern)',R.gewinn,'muted']);}
   $('sumLines').innerHTML=S.map(([a,b,c])=>`<div class="line ${c}"><span>${a}</span><span>${fmt(b)}</span></div>`).join('');
   $('grand').innerHTML='<small>CHF</small>'+fmt(R.total);
   $('totalLbl').textContent=p.mwstOn?'Total inkl. MWST':'Total';
@@ -1234,6 +1254,7 @@ $('svgOn').addEventListener('change',e=>{state.svgOn=e.target.checked;calc();});
 $('svgAmt').addEventListener('input',e=>{state.svgAmt=e.target.value;calc();});
 $('round5').addEventListener('change',e=>{state.round5=e.target.checked;calc();});
 $('mgOn').addEventListener('change',e=>{state.mgOn=e.target.checked;buildP();calc();});
+document.querySelectorAll('.mgview button').forEach(b=>b.addEventListener('click',()=>{state.mgView=b.dataset.v;calc();}));
 $('mgPct').addEventListener('input',e=>{state.prices.marge=n(e.target.value);const s=$('p-marge');if(s)s.value=e.target.value;calc();});
 $('pdfO').addEventListener('click',()=>openDoc('O'));
 $('pdfR').addEventListener('click',()=>openDoc('R'));
