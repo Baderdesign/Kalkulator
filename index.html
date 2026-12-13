@@ -105,8 +105,9 @@ section.block{background:var(--surface);border:1px solid var(--line);border-radi
   .pitem label:first-child{grid-column:1 / -1}
   .gitem .amt,.pitem .amt{text-align:left;padding-bottom:9px}
 }
-.pitem .mgchk{grid-column:1 / -1;display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
-.pitem .mgchk input{width:17px;height:17px;accent-color:var(--resin)}
+.pitem .mgchk{grid-column:1 / -1;display:flex;gap:10px;align-items:center;background:var(--resin-soft);border-radius:8px;padding:9px 12px}
+.pitem .mgchk label{display:inline;text-transform:none;letter-spacing:0;font-size:14px;font-weight:500;color:var(--fg)}
+.pitem .mgchk input{width:20px;height:20px;accent-color:var(--resin);flex:none}
 .iconbtn{width:34px;height:38px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--muted);cursor:pointer;font-size:18px;line-height:1}
 .iconbtn:hover{color:var(--danger);border-color:var(--danger)}
 .actions{display:flex;flex-wrap:wrap;gap:10px;padding-top:14px}
@@ -311,7 +312,7 @@ html.cloud .tabs button.cloudonly{display:block}
         </div>
         <div class="opts">
           <div class="check"><input type="checkbox" id="round5" checked><label for="round5">Total auf 5 Rappen runden</label></div>
-          <div class="check mgrow"><input type="checkbox" id="mgOn" checked><label for="mgOn"><b>Gewinn auf gesamten Betrag</b><small class="note" style="display:block">nur intern, steckt in den Preisen</small></label><div class="field" style="width:100px;margin-left:auto"><input id="mgPct" type="number" min="0" step="1" inputmode="decimal" aria-label="Gewinn in Prozent"><span class="unit">%</span></div></div>
+          <div class="check mgrow"><input type="checkbox" id="mgOn" checked><label for="mgOn"><b>Gewinn auf gesamten Betrag</b><small class="note" style="display:block">nur intern · aus = bei jeder Position wählen</small></label><div class="field" style="width:118px;flex:none;margin-left:auto"><input id="mgPct" style="width:56px;min-width:0" type="number" min="0" step="1" inputmode="decimal" aria-label="Gewinn in Prozent"><span class="unit">%</span></div></div>
           <div class="docbtns">
             <button class="btn primary" id="pdfO" type="button">Offerte</button>
             <button class="btn primary" id="pdfR" type="button">Rechnung</button>
@@ -600,7 +601,10 @@ function buildP(){
       <label>Ansatz<div class="field"><input id="p-rate-${i}" type="number" min="0" step="0.5" inputmode="decimal" value="${esc(it.rate)}"><span class="unit">CHF</span></div></label>
       <span class="amt" id="p-amt-${i}">0.00</span>
       <button class="iconbtn" type="button" aria-label="Position entfernen" id="p-del-${i}">×</button>
-      <span class="mgchk"${state.mgOn!==false?' hidden':''}><input type="checkbox" id="p-mg-${i}"${it.mg!==false?' checked':''}><label for="p-mg-${i}">+ ${fmtQ(n(state.prices.marge))} % Gewinn auf diese Position</label></span>`;
+      ${(()=>{const d3=it.d3||/^3D-Druck/.test(it.txt||''), all=state.mgOn!==false;
+        const chk=!d3&&(all||it.mg!==false), dis=d3||all;
+        const lab=d3?'3D-Druck: Gewinn ist schon im Preis':all?fmtQ(n(state.prices.marge))+' % Gewinn eingerechnet (Gesamtbetrag ist eingeschaltet)':fmtQ(n(state.prices.marge))+' % Gewinn in den Preis einrechnen';
+        return `<span class="mgchk"><input type="checkbox" id="p-mg-${i}"${chk?' checked':''}${dis?' disabled':''}><label for="p-mg-${i}">${lab}</label></span>`;})()}`;
     box.appendChild(el);
     $(`p-mg-${i}`).addEventListener('change',e=>{it.mg=e.target.checked;calc();});
     $(`p-txt-${i}`).addEventListener('input',e=>{it.txt=e.target.value;calc();});
@@ -706,7 +710,7 @@ function calc(){
   const p=state.prices;
   FR.forEach(r=>{$('amt-'+r.k).textContent=fmt(n(state.fr[r.k])/r.div*n(p[r.k]));});
   state.g.forEach((it,i)=>{const a=$('g-amt-'+i); if(a) a.textContent=fmt(Math.max(0,Math.round(n(it.qty)))*gUnit(it));});
-  state.p.forEach((it,i)=>{const a=$('p-amt-'+i); if(a) a.textContent=fmt(n(it.qty)*n(it.rate));});
+  state.p.forEach((it,i)=>{const a=$('p-amt-'+i); if(!a) return; const el=!(it.d3||/^3D-Druck/.test(it.txt||''))&&(state.mgOn!==false||it.mg!==false); const base=n(it.qty)*n(it.rate); a.innerHTML=el?fmt(base*(1+n(p.marge)/100))+'<small class="note" style="display:block;font-family:var(--f-body)">mit Gewinn</small>':fmt(base);});
   $('tagMarge').textContent='+ '+fmtQ(n(p.marge))+' % Gewinn';
   const low=state.svgOn && n(state.svgAmt)<n(p.svgMin);
   $('svgNote').textContent=low?`Unter der Pauschale von ${fmt(n(p.svgMin))} CHF`:`Pauschal je nach Zeitaufwand, ab ${fmt(n(p.svgMin))} CHF`;
