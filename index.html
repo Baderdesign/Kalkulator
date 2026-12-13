@@ -105,6 +105,8 @@ section.block{background:var(--surface);border:1px solid var(--line);border-radi
   .pitem label:first-child{grid-column:1 / -1}
   .gitem .amt,.pitem .amt{text-align:left;padding-bottom:9px}
 }
+.pitem .mgchk{grid-column:1 / -1;display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+.pitem .mgchk input{width:17px;height:17px;accent-color:var(--resin)}
 .iconbtn{width:34px;height:38px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--muted);cursor:pointer;font-size:18px;line-height:1}
 .iconbtn:hover{color:var(--danger);border-color:var(--danger)}
 .actions{display:flex;flex-wrap:wrap;gap:10px;padding-top:14px}
@@ -130,6 +132,9 @@ aside{position:sticky;top:calc(env(safe-area-inset-top, 0px) + 16px)}
 .line{display:flex;justify-content:space-between;gap:12px;padding:7px 0;font-size:14px}
 .line span:last-child{font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
 .line.muted{color:var(--muted)}
+.line.pos{font-size:13.5px;align-items:flex-start}
+.line .q{display:block;color:var(--muted);font-size:12px;font-family:var(--f-mono);margin-top:1px}
+.line.sep2{border-top:1px dashed var(--line);margin-top:6px;padding-top:10px}
 .line.sep{border-top:1px solid var(--line);margin-top:4px;padding-top:11px;font-weight:600}
 .total{padding:16px 18px 18px;border-top:2px solid var(--fg);display:grid;gap:4px}
 .total .lbl{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
@@ -248,6 +253,10 @@ html.cloud .tabs button.cloudonly{display:block}
             <label>Offerte Nr.<div class="field"><input class="t" id="d-nrO"></div></label>
             <label>Rechnung Nr.<div class="field"><input class="t" id="d-nrR"></div></label>
             <label>Bezug Offerte Nr. (auf Rechnung)<div class="field"><input class="t" id="d-refO" placeholder="leer = ohne Bezug"></div></label>
+            <h3>Anzahlung / Vorauszahlung</h3>
+            <label>Anzahlung verlangen<div class="field"><input id="d-anz" type="number" min="0" step="1" inputmode="decimal" placeholder="0"><select id="d-anzTyp" aria-label="Einheit" style="flex:none;width:78px;border-left:1px solid var(--line)"><option value="chf">CHF</option><option value="pct">%</option></select></div></label>
+            <label>Anzahlung erhalten (Abzug auf Schlussrechnung)<div class="field"><input id="d-anzErh" type="number" min="0" step="1" inputmode="decimal" placeholder="0"><span class="unit">CHF</span></div></label>
+            <label>Anzahlungsrechnung Nr.<div class="field"><input class="t" id="d-anzRef" placeholder="wird automatisch eingetragen"></div></label>
             <label class="wide">Bemerkung auf dem Dokument (optional)<div class="field"><textarea class="grow" id="d-bem" rows="2" placeholder="z. B. Lieferzeit ca. 3 Wochen nach Auftragserteilung."></textarea></div></label>
           </div>
         </div>
@@ -299,10 +308,10 @@ html.cloud .tabs button.cloudonly{display:block}
         </div>
         <div class="opts">
           <div class="check"><input type="checkbox" id="round5" checked><label for="round5">Total auf 5 Rappen runden</label></div>
-          <div class="check"><input type="checkbox" id="einr" checked><label for="einr">Gewinn in die Ansätze einrechnen (Kunde sieht keinen Gewinn-Posten)</label></div>
           <div class="docbtns">
             <button class="btn primary" id="pdfO" type="button">Offerte</button>
             <button class="btn primary" id="pdfR" type="button">Rechnung</button>
+            <button class="btn primary" id="pdfA" type="button" style="grid-column:1 / -1" hidden>Anzahlungsrechnung</button>
           </div>
           <button class="btn" id="copy" type="button">Als Text kopieren</button>
           <div class="toast" id="toast" aria-live="polite"></div>
@@ -478,7 +487,7 @@ const DEFAULT_PRICES={
   olive:15, holz:10, epoxy:25, maschine:15, arbeit:55, laser:15, marge:30,
   g_std:{'50':4.50,'100':9.90,'150':14.90,'200':19.90,'201':19.90},
   g_vc:{'50':7.50,'100':15.00,'150':22.50,'200':29.50,'201':29.50},
-  g_zuschlag:15, svgMin:20, zahlTage:30, gueltTage:30, mwstOn:false, mwstSatz:8.1, kSoll:1100, kHaben:3000, bVat:''
+  g_zuschlag:15, svgMin:20, zahlTage:30, gueltTage:30, mwstOn:false, mwstSatz:8.1, margeGravur:true, kSoll:1100, kHaben:3000, bVat:''
 };
 const FR=[
   {k:'olive',   name:'Holz Olive',              pdf:'Holz Olive',           grp:'Material', unit:'g', docUnit:'kg',  per:'kg', div:1000, step:50},
@@ -497,7 +506,7 @@ const EXAMPLE=()=>({
   p:[],
   svgOn:false, svgAmt:20, round5:true, einr:true,
   kunde:{firma:'',kontakt:'',strasse:'',nr:'',plz:'',ort:''},
-  doc:{projekt:'Beispiel: Schneidebrett Olive mit Epoxy und Gravur',datum:today(),nrO:'O-'+yr+'-001',nrR:'R-'+yr+'-001',bem:''},
+  doc:{projekt:'Beispiel: Schneidebrett Olive mit Epoxy und Gravur',datum:today(),nrO:'O-'+yr+'-001',nrR:'R-'+yr+'-001',bem:'',anz:'',anzTyp:'chf',anzErh:'',anzRef:''},
   firma:{name:'Bader Design',inhaber:'',strasse:'',nr:'',plz:'',ort:'',tel:'',mail:'',web:'',iban:'',mwstnr:'',logo:LOGO}
 });
 
@@ -586,8 +595,10 @@ function buildP(){
       <label>Einheit<div class="field"><select id="p-unit-${i}">${UNITS.map(u=>`<option${u===it.unit?' selected':''}>${u}</option>`).join('')}</select></div></label>
       <label>Ansatz<div class="field"><input id="p-rate-${i}" type="number" min="0" step="0.5" inputmode="decimal" value="${esc(it.rate)}"><span class="unit">CHF</span></div></label>
       <span class="amt" id="p-amt-${i}">0.00</span>
-      <button class="iconbtn" type="button" aria-label="Position entfernen" id="p-del-${i}">×</button>`;
+      <button class="iconbtn" type="button" aria-label="Position entfernen" id="p-del-${i}">×</button>
+      <span class="mgchk"><input type="checkbox" id="p-mg-${i}"${it.mg!==false?' checked':''}><label for="p-mg-${i}">+ ${fmtQ(n(state.prices.marge))} % Gewinn auf diese Position</label></span>`;
     box.appendChild(el);
+    $(`p-mg-${i}`).addEventListener('change',e=>{it.mg=e.target.checked;calc();});
     $(`p-txt-${i}`).addEventListener('input',e=>{it.txt=e.target.value;calc();});
     $(`p-qty-${i}`).addEventListener('input',e=>{it.qty=e.target.value;calc();});
     $(`p-unit-${i}`).addEventListener('change',e=>{it.unit=e.target.value;calc();});
@@ -602,7 +613,8 @@ function buildSettings(){
   const p=state.prices, box=$('settings');
   const inp=(id,label,val,unit,step)=>`<label>${label}<div class="field"><input id="${id}" type="number" min="0" step="${step||0.05}" inputmode="decimal" value="${val}"><span class="unit">${unit}</span></div></label>`;
   let h='<h3>Gewinn</h3>';
-  h+=inp('p-marge','Gewinn auf Fräsen & Epoxy',p.marge,'%',1);
+  h+=inp('p-marge','Gewinn auf die Gesamtsumme',p.marge,'%',1);
+  h+=`<label style="align-self:end"><span class="check" style="padding:8px 0"><input type="checkbox" id="p-mgG"${p.margeGravur!==false?' checked':''}> Gewinn auch auf Gravur-Preise</span></label>`;
   h+='<h3>Gravur CO2-Laser (OMTech)</h3>';
   SIZES.forEach(s=>h+=inp('pgs-'+s.id,'Holz '+s.label,p.g_std[s.id],'CHF / Stk.'));
   h+='<h3>Gravur CNC-Fräse</h3>';
@@ -627,6 +639,7 @@ function buildSettings(){
   bind('p-zu',v=>p.g_zuschlag=n(v)); bind('p-svg',v=>p.svgMin=n(v));
   bind('p-guelt',v=>p.gueltTage=Math.round(n(v))); bind('p-zahl',v=>p.zahlTage=Math.round(n(v)));
   bind('p-mwst',v=>p.mwstSatz=n(v));
+  $('p-mgG').addEventListener('change',e=>{p.margeGravur=e.target.checked;calc();});
   bind('p-ksoll',v=>p.kSoll=Math.round(n(v))); bind('p-khaben',v=>p.kHaben=Math.round(n(v))); bind('p-bvat',v=>p.bVat=String(v).trim());
   $('p-mwstOn').addEventListener('change',e=>{p.mwstOn=e.target.checked;calc();});
   $('resetPrices').addEventListener('click',()=>{const keep={mwstOn:p.mwstOn,mwstSatz:p.mwstSatz,zahlTage:p.zahlTage,gueltTage:p.gueltTage,kSoll:p.kSoll,kHaben:p.kHaben,bVat:p.bVat};state.prices=Object.assign(JSON.parse(JSON.stringify(DEFAULT_PRICES)),keep);buildSettings();buildFr();calc();toast('Preise zurückgesetzt');});
@@ -650,27 +663,36 @@ $('logoDel').addEventListener('click',()=>{state.firma.logo='';$('f-logo').value
 
 /* ---------- Positionen fürs Dokument (eine Quelle für Anzeige, PDF und Text) ---------- */
 function buildLines(){
-  const p=state.prices, m=1+n(p.marge)/100, L=[]; let sub=0;
-  FR.forEach(r=>{
-    const q=n(state.fr[r.k])/r.div, rate=n(p[r.k]), cost=q*rate; sub+=cost;
-    if(q>0){const dr=state.einr?rate*m:rate; L.push({grp:'fr',txt:r.pdf,qty:q,unit:r.docUnit,rate:dr,amt:r2(q*dr)});}
-  });
-  const gewinn=sub*(m-1);
-  if(!state.einr && sub>0) L.push({grp:'fr',txt:'Zuschlag '+fmtQ(n(p.marge))+' %',qty:1,unit:'Pauschal',rate:r2(gewinn),amt:r2(gewinn)});
+  const p=state.prices, m=1+n(p.marge)/100, L=[]; let sub=0, eligAmt=0;
+  const add=(o,base,elig)=>{ // base = Einzelpreis ohne Gewinn
+    const dr=elig?base*m:base, amt=r2(o.qty*dr);
+    if(elig){sub+=o.qty*base; eligAmt+=amt;}
+    L.push(Object.assign(o,{rate:dr,amt,mg:elig}));
+  };
+  FR.forEach(r=>{const q=n(state.fr[r.k])/r.div; if(q>0) add({grp:'fr',txt:r.pdf,qty:q,unit:r.docUnit},n(p[r.k]),true);});
+  const gElig=p.margeGravur!==false;
   state.g.forEach(it=>{
-    const q=Math.max(0,Math.round(n(it.qty))), u=gUnit(it), s=SIZES.find(x=>x.id===it.size);
-    if(q>0) L.push({grp:'g',txt:`Gravur Holz ${s.label}, ${MACH_PDF[it.vc?1:0]}, Schrift: ${FONTS[+it.font]||FONTS[0]}`,qty:q,unit:'Stk.',rate:u,amt:r2(q*u)});
+    const q=Math.max(0,Math.round(n(it.qty))), s=SIZES.find(x=>x.id===it.size);
+    if(q>0) add({grp:'g',txt:`Gravur Holz ${s.label}, ${MACH_PDF[it.vc?1:0]}, Schrift: ${FONTS[+it.font]||FONTS[0]}`,qty:q,unit:'Stk.'},gUnit(it),gElig);
   });
-  if(state.svgOn && n(state.svgAmt)>0) L.push({grp:'svg',txt:'SVG / DXF Vorlage vorbereiten, bearbeiten und anpassen',qty:1,unit:'Pauschal',rate:n(state.svgAmt),amt:r2(n(state.svgAmt))});
-  state.p.forEach(it=>{const q=n(it.qty),u=n(it.rate); if(q>0&&u>0) L.push({grp:'p',txt:it.txt||'Position',qty:q,unit:it.unit||'Stk.',rate:u,amt:r2(q*u)});});
+  if(state.svgOn && n(state.svgAmt)>0) add({grp:'svg',txt:'SVG / DXF Vorlage vorbereiten, bearbeiten und anpassen',qty:1,unit:'Pauschal'},n(state.svgAmt),true);
+  state.p.forEach(it=>{const q=n(it.qty),u=n(it.rate); if(q>0&&u>0) add({grp:'p',txt:it.txt||'Position',qty:q,unit:it.unit||'Stk.'},u,it.mg!==false);});
+  const gewinn=r2(eligAmt-sub); // Gewinn steckt immer in den Preisen, nie als eigener Posten
   const netto=r2(L.reduce((a,x)=>a+x.amt,0));
   const mwst=p.mwstOn?r2(netto*n(p.mwstSatz)/100):0;
   const raw=netto+mwst, total=state.round5?Math.round(raw*20)/20:raw, rund=r2(total-raw);
-  const frTotal=r2(L.filter(x=>x.grp==='fr').reduce((a,x)=>a+x.amt,0));
-  const gTotal=r2(L.filter(x=>x.grp==='g').reduce((a,x)=>a+x.amt,0));
-  const svg=r2(L.filter(x=>x.grp==='svg').reduce((a,x)=>a+x.amt,0));
-  const pTotal=r2(L.filter(x=>x.grp==='p').reduce((a,x)=>a+x.amt,0));
-  return {L,sub,gewinn:r2(frTotal-sub),frTotal,gTotal,svg,pTotal,netto,mwst,rund,total};
+  const sumG=g=>r2(L.filter(x=>x.grp===g).reduce((a,x)=>a+x.amt,0));
+  return {L,sub,gewinn,kosten:r2(netto-gewinn),frTotal:sumG('fr'),gTotal:sumG('g'),svg:sumG('svg'),pTotal:sumG('p'),netto,mwst,rund,total};
+}
+
+/* ---------- Anzahlung ---------- */
+let docMode=''; // 'A' = Anzahlungsrechnung
+function anzInfo(){
+  const d=state.doc, tot=R.total, pct=d.anzTyp==='pct'?Math.min(100,n(d.anz)):null;
+  let a=pct!==null?tot*pct/100:n(d.anz);
+  a=Math.min(tot,state.round5?Math.round(a*20)/20:r2(a));
+  const erh=Math.min(tot,r2(n(d.anzErh)));
+  return {a,pct,erh,rest:r2(tot-erh),restO:r2(tot-a)};
 }
 
 /* ---------- Rechnen & Anzeige ---------- */
@@ -680,22 +702,23 @@ function calc(){
   FR.forEach(r=>{$('amt-'+r.k).textContent=fmt(n(state.fr[r.k])/r.div*n(p[r.k]));});
   state.g.forEach((it,i)=>{const a=$('g-amt-'+i); if(a) a.textContent=fmt(Math.max(0,Math.round(n(it.qty)))*gUnit(it));});
   state.p.forEach((it,i)=>{const a=$('p-amt-'+i); if(a) a.textContent=fmt(n(it.qty)*n(it.rate));});
-  $('tagMarge').textContent='+ '+fmtQ(n(p.marge))+' % Gewinn';
+  $('tagMarge').textContent='+ '+fmtQ(n(p.marge))+' % Gewinn (auf alles)';
   const low=state.svgOn && n(state.svgAmt)<n(p.svgMin);
   $('svgNote').textContent=low?`Unter der Pauschale von ${fmt(n(p.svgMin))} CHF`:`Pauschal je nach Zeitaufwand, ab ${fmt(n(p.svgMin))} CHF`;
   $('svgNote').className='note'+(low?' warn':'');
 
   R=buildLines();
   const S=[];
-  S.push(['Material &amp; Zeit (intern)',R.sub,'muted']);
-  S.push(['Gewinn '+fmtQ(n(p.marge))+' %',R.gewinn,'muted']);
-  S.push(['Fräsen &amp; Epoxy',R.frTotal,'']);
-  S.push(['Gravur ('+state.g.reduce((a,it)=>a+Math.max(0,Math.round(n(it.qty))),0)+' Stk.)',R.gTotal,'']);
-  if(state.svgOn) S.push(['SVG / DXF Aufbereitung',R.svg,'']);
-  if(state.p.length) S.push(['Weitere Positionen',R.pTotal,'']);
+  if(!R.L.length) S.push(['Noch keine Positionen erfasst',0,'muted']);
+  R.L.forEach(x=>S.push([esc(x.txt)+`<small class="q">${fmtQ(x.qty)} ${esc(x.unit)} × ${fmt(x.rate)}${x.mg?' · inkl. Gewinn':''}</small>`,x.amt,'pos']));
   S.push(['Zwischensumme',R.netto,'sep']);
   if(p.mwstOn) S.push(['MWST '+fmtQ(n(p.mwstSatz))+' %',R.mwst,'']);
   if(Math.abs(R.rund)>0.0001) S.push(['Rundung',R.rund,'muted']);
+  const AZ=anzInfo();
+  if(AZ.a>0){S.push(['Anzahlung'+(AZ.pct!==null?' '+fmtQ(AZ.pct)+' %':''),AZ.a,'muted sep2']);S.push(['Restzahlung nach Abschluss',AZ.restO,'muted']);}
+  if(AZ.erh>0){S.push(['Abzüglich erhaltene Anzahlung',-AZ.erh,'sep2']);S.push(['Noch zu bezahlen (Schlussrechnung)',AZ.rest,'sep']);}
+  $('pdfA').hidden=!(AZ.a>0);
+  if(R.gewinn>0){S.push(['Kosten ohne Gewinn (intern)',R.kosten,'muted sep2']);S.push(['davon Gewinn '+fmtQ(n(p.marge))+' % (intern)',R.gewinn,'muted']);}
   $('sumLines').innerHTML=S.map(([a,b,c])=>`<div class="line ${c}"><span>${a}</span><span>${fmt(b)}</span></div>`).join('');
   $('grand').innerHTML='<small>CHF</small>'+fmt(R.total);
   $('totalLbl').textContent=p.mwstOn?'Total inkl. MWST':'Total';
@@ -744,10 +767,12 @@ function buildPdf(type){
   const isR=type==='R', f=state.firma, k=state.kunde, d=state.doc, p=state.prices;
   const datum=parseD(d.datum);
   const nr=clean(isR?d.nrR:d.nrO);
-  const L=R.L;
+  const isA=isR&&docMode==='A', AZ=anzInfo();
+  const L=isA?[{txt:'Anzahlung'+(AZ.pct!==null?' '+fmtQ(AZ.pct)+' %':'')+' der Auftragssumme von CHF '+fmt(R.total)+(clean(d.refO)?' gemäss Offerte '+clean(d.refO):''),qty:1,unit:'Pauschal',rate:AZ.a,amt:AZ.a}]:R.L;
+  const pay=isA?AZ.a:(isR?AZ.rest:R.total);
   const INK=[20,20,20], MUT=[98,96,90];
   const X0=20, X1=190;
-  doc.setProperties({title:(isR?'Rechnung ':'Offerte ')+nr,author:clean(f.name)});
+  doc.setProperties({title:(isA?'Anzahlungsrechnung ':isR?'Rechnung ':'Offerte ')+nr,author:clean(f.name)});
 
   // Briefkopf
   let yTop=18;
@@ -774,7 +799,7 @@ function buildPdf(type){
   y=95;doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...MUT);
   doc.text((clean(f.ort)?clean(f.ort)+', ':'')+dLong(datum),X0,y);
   y+=12;doc.setFont('helvetica','bold');doc.setFontSize(18);doc.setTextColor(...INK);
-  doc.text((isR?'Rechnung':'Offerte')+(nr?' '+nr:''),X0,y);
+  doc.text((isA?'Anzahlungsrechnung':isR?'Rechnung':'Offerte')+(nr?' '+nr:''),X0,y);
   y+=7;doc.setFontSize(10);doc.setFont('helvetica','normal');
   const meta=[];
   if(clean(d.projekt)) meta.push(['Projekt',clean(d.projekt)]);
@@ -785,7 +810,7 @@ function buildPdf(type){
   y+=4;
   const anrede=clean(k.kontakt)?'Guten Tag '+clean(k.kontakt):'Guten Tag';
   doc.text(anrede,X0,y);y+=6;
-  const intro=isR?'Vielen Dank für Ihren Auftrag. Für die ausgeführten Arbeiten stellen wir Ihnen folgende Leistungen in Rechnung:':'Vielen Dank für Ihre Anfrage. Gerne offerieren wir Ihnen folgende Arbeiten:';
+  const intro=isA?'Wie vereinbart stellen wir Ihnen die Anzahlung für folgenden Auftrag in Rechnung:':isR?'Vielen Dank für Ihren Auftrag. Für die ausgeführten Arbeiten stellen wir Ihnen folgende Leistungen in Rechnung:':'Vielen Dank für Ihre Anfrage. Gerne offerieren wir Ihnen folgende Arbeiten:';
   const iw=doc.splitTextToSize(intro,X1-X0);doc.text(iw,X0,y);y+=5*iw.length+4;
 
   // Tabelle
@@ -811,28 +836,48 @@ function buildPdf(type){
   if(!L.length){doc.setTextColor(...MUT);doc.text('Keine Positionen erfasst.',C.txt,y);y+=7;}
 
   // Summen
-  const sums=[['Zwischensumme',R.netto]];
-  if(p.mwstOn) sums.push(['MWST '+fmtQ(n(p.mwstSatz))+' %',R.mwst]);
-  if(Math.abs(R.rund)>0.0001) sums.push(['Rundungsdifferenz',R.rund]);
-  if(y+8*sums.length+14>272){newPage();}
-  y+=2;doc.setFontSize(9.5);
-  sums.forEach(([a,b])=>{doc.setTextColor(...MUT);doc.text(a,C.rate-30,y);doc.setTextColor(...INK);doc.text(fmt(b),C.amt-1,y,{align:'right'});y+=5.5;});
-  doc.setDrawColor(...INK);doc.setLineWidth(0.5);doc.line(C.rate-30,y-2.5,X1,y-2.5);
-  y+=3;doc.setFont('helvetica','bold');doc.setFontSize(12);
-  doc.text('Total CHF'+(p.mwstOn?' inkl. MWST':''),C.rate-30,y);doc.text(fmt(R.total),C.amt-1,y,{align:'right'});
-  y+=4;doc.setFont('helvetica','normal');doc.setFontSize(9.5);
-  if(!p.mwstOn){doc.setTextColor(...MUT);doc.setFontSize(8);doc.text('Nicht MWST-pflichtig.',X1,y+1,{align:'right'});doc.setFontSize(9.5);}
+  const SX=108, sumRow=(lab,val,opt)=>{opt=opt||{};doc.setFont('helvetica',opt.bold?'bold':'normal');doc.setFontSize(opt.bold?12:9.5);doc.setTextColor(...(opt.mut?MUT:INK));doc.text(lab,SX,y);doc.setTextColor(...INK);doc.text(fmt(val),C.amt-1,y,{align:'right'});y+=opt.bold?6:5.5;};
+  const rule=w=>{doc.setDrawColor(...INK);doc.setLineWidth(w);doc.line(SX,y-3.5,X1,y-3.5);};
+  if(y+48>272){newPage();}
+  y+=2;
+  if(isA){
+    y+=2;rule(0.5);y+=1.5;
+    sumRow('Anzahlung CHF'+(p.mwstOn?' inkl. MWST':''),AZ.a,{bold:true});
+    sumRow('Auftragssumme total',R.total,{mut:true});
+    sumRow('Restzahlung nach Abschluss',AZ.restO,{mut:true});
+  }else{
+    sumRow('Zwischensumme',R.netto,{mut:true});
+    if(p.mwstOn) sumRow('MWST '+fmtQ(n(p.mwstSatz))+' %',R.mwst,{mut:true});
+    if(Math.abs(R.rund)>0.0001) sumRow('Rundungsdifferenz',R.rund,{mut:true});
+    y+=2;rule(0.5);y+=1.5;
+    sumRow('Total CHF'+(p.mwstOn?' inkl. MWST':''),R.total,{bold:true});
+    if(isR&&AZ.erh>0){
+      sumRow('Abzüglich Anzahlung'+(clean(d.anzRef)?' '+clean(d.anzRef):''),-AZ.erh);
+      y+=1.5;rule(0.5);y+=1.5;
+      sumRow('Noch zu bezahlen CHF',AZ.rest,{bold:true});
+    }
+    if(!isR&&AZ.a>0){
+      y+=1;
+      sumRow('Anzahlung bei Auftrag'+(AZ.pct!==null?' ('+fmtQ(AZ.pct)+' %)':''),AZ.a,{mut:true});
+      sumRow('Restzahlung nach Abschluss',AZ.restO,{mut:true});
+    }
+  }
+  doc.setFont('helvetica','normal');
+  if(!p.mwstOn){doc.setTextColor(...MUT);doc.setFontSize(8);doc.text('Nicht MWST-pflichtig.',X1,y,{align:'right'});}
+  doc.setFontSize(9.5);
   y+=9;
 
   // Schlusstext
   const out=[];
   if(clean(d.bem)) out.push(clean(d.bem),'');
-  if(isR) out.push('Zahlbar innert '+p.zahlTage+' Tagen netto'+(ibanInfo(f.iban).ok?' mit dem untenstehenden QR-Zahlteil.':'.'));
+  if(isR&&pay<=0) out.push('Der Betrag ist mit der Anzahlung bereits vollständig bezahlt. Vielen Dank.');
+  else if(isR) out.push((isA?'Die Anzahlung ist zahlbar innert ':'Zahlbar innert ')+p.zahlTage+' Tagen netto'+(ibanInfo(f.iban).ok?' mit dem untenstehenden QR-Zahlteil.':'.')+(isA?' Nach Eingang der Anzahlung beginnen wir mit den Arbeiten.':''));
+  else if(AZ.a>0) out.push('Bei Auftragserteilung stellen wir Ihnen eine Anzahlung von CHF '+fmt(AZ.a)+' in Rechnung. Der Restbetrag von CHF '+fmt(AZ.restO)+' wird nach Abschluss der Arbeiten fällig.');
   else out.push('Diese Offerte ist gültig bis '+dLong(due)+'. Wir freuen uns auf Ihren Auftrag.');
   out.push('','Freundliche Grüsse');
   doc.setTextColor(...INK);
   let block=[];out.forEach(s=>{block=block.concat(s?doc.splitTextToSize(s,X1-X0):['']);});
-  const qr=isR&&ibanInfo(f.iban).ok;
+  const qr=isR&&ibanInfo(f.iban).ok&&pay>0;
   if(y+block.length*5+12>280){newPage();}
   doc.text(block,X0,y);y+=block.length*5+6;
   const sig=clean(f.inhaber)||clean(f.name);
@@ -840,19 +885,19 @@ function buildPdf(type){
   if(!isR&&ibanInfo(f.iban).ok){doc.setFontSize(8);doc.setTextColor(...MUT);doc.text('Bankverbindung: '+ibanFmt(ibanInfo(f.iban).iban),X0,286);}
 
   // QR-Zahlteil
-  if(qr){ if(y>186) doc.addPage(); qrBill(doc,nr); }
+  if(qr){ if(y>186) doc.addPage(); qrBill(doc,nr,pay,isA?'Anzahlungsrechnung':'Rechnung'); }
   return doc;
 }
 
-function qrBill(doc,nr){
+function qrBill(doc,nr,payAmt,label){
   const f=state.firma,k=state.kunde, ib=ibanInfo(f.iban);
-  const amt=R.total.toFixed(2);
+  const amt=(payAmt!=null?payAmt:R.total).toFixed(2);
   const cut=v=>clean(v).slice(0,70);
   const cred=['S',cut(f.name),cut(f.strasse),clean(f.nr).slice(0,16),clean(f.plz).slice(0,16),clean(f.ort).slice(0,35),'CH'];
   const dName=cut(k.firma||k.kontakt);
   const hasDeb=dName&&clean(k.plz)&&clean(k.ort);
   const deb=hasDeb?['S',dName,cut(k.strasse),clean(k.nr).slice(0,16),clean(k.plz).slice(0,16),clean(k.ort).slice(0,35),'CH']:['','','','','','',''];
-  const msg=('Rechnung '+nr).trim().slice(0,140);
+  const msg=((label||'Rechnung')+' '+nr).trim().slice(0,140);
   const payload=['SPC','0200','1',ib.iban,...cred,'','','','','','','',amt,'CHF',...deb,'NON','',msg,'EPD'].join('\r\n');
 
   const Y=192, INK=[0,0,0];
@@ -938,7 +983,7 @@ $('d3-take').addEventListener('click',()=>{
   calc3d();
   if(!(D3.unit>0)){toast3('Zuerst Filament, Druck- oder Arbeitszeit eintragen.');return;}
   const nm=(state.d3.name||'').trim();
-  state.p.push({txt:'3D-Druck'+(nm?': '+nm:''),qty:D3.qty,unit:'Stk.',rate:D3.unit});
+  state.p.push({txt:'3D-Druck'+(nm?': '+nm:''),qty:D3.qty,unit:'Stk.',rate:D3.unit,mg:false});
   buildP();calc();showTab('werk');
   toast('3D-Druck als Position übernommen ('+D3.qty+' × '+fmt(D3.unit)+' CHF).');
   const el=$('h-po'); if(el) el.scrollIntoView({block:'start',behavior:'smooth'});
@@ -1011,24 +1056,25 @@ const safeName=t=>t.replace(/[\\/:*?"<>|]+/g,'').replace(/\s+/g,' ').trim();
 
 function withCtx(ctx,fn){
   const key=ctx.type==='R'?'nrR':'nrO';
-  if(!ctx.snap){const old=state.doc[key];state.doc[key]=ctx.nr;quiet=true;try{R=buildLines();return fn();}finally{state.doc[key]=old;quiet=false;calc();}}
+  docMode=ctx.anz?'A':'';
+  if(!ctx.snap){const old=state.doc[key];state.doc[key]=ctx.nr;quiet=true;try{R=buildLines();return fn();}finally{state.doc[key]=old;quiet=false;docMode='';calc();}}
   const keep=JSON.stringify(state), s=ctx.snap||{};
   quiet=true;
   try{
     SNAP_KEYS.forEach(k=>{if(s[k]!==undefined) state[k]=JSON.parse(JSON.stringify(k==='prices'?Object.assign({},state.prices,s[k]):s[k]));});
     state.doc=Object.assign({},state.doc,s.doc||{}); state.doc[key]=ctx.nr;
     R=buildLines(); return fn();
-  }finally{state=JSON.parse(keep);quiet=false;calc();}
+  }finally{state=JSON.parse(keep);quiet=false;docMode='';calc();}
 }
-function bookText(t,nr){const k=state.kunde,who=(k.firma||k.kontakt||'').trim(),pr=(state.doc.projekt||'').trim();return (t==='R'?'Rechnung ':'Offerte ')+nr+(who?' '+who:'')+(pr?' – '+pr:'');}
+function bookText(t,nr){const k=state.kunde,who=(k.firma||k.kontakt||'').trim(),pr=(state.doc.projekt||'').trim();return (docMode==='A'?'Anzahlungsrechnung ':t==='R'?'Rechnung ':'Offerte ')+nr+(who?' '+who:'')+(pr?' – '+pr:'');}
 function buildFile(fmt,ctx){
   return withCtx(ctx,()=>{
-    const t=ctx.type, nr=ctx.nr, k=state.kunde, d=state.doc, p=state.prices, base=(t==='R'?'Rechnung ':'Offerte ')+nr+((k.firma||k.kontakt)?' '+(k.firma||k.kontakt).trim():'');
+    const t=ctx.type, nr=ctx.nr, k=state.kunde, d=state.doc, p=state.prices, AZ=anzInfo(), A=!!ctx.anz, pay=A?AZ.a:(t==='R'?AZ.rest:R.total), base=(A?'Anzahlungsrechnung ':t==='R'?'Rechnung ':'Offerte ')+nr+((k.firma||k.kontakt)?' '+(k.firma||k.kontakt).trim():'');
     if(fmt==='pdf'){const ab=buildPdf(t).output('arraybuffer');return {blob:new Blob([ab],{type:'application/pdf'}),fn:safeName(base)+'.pdf',pdf:ab};}
     if(fmt==='xlsx'){
       const f=state.firma, rows=[];
       rows.push([f.name||'']);
-      rows.push([t==='R'?'Rechnung':'Offerte',nr]);
+      rows.push([A?'Anzahlungsrechnung':t==='R'?'Rechnung':'Offerte',nr]);
       rows.push(['Datum',dCH(isoD(d.datum))]);
       rows.push(['Kunde',[k.firma,k.kontakt].filter(Boolean).join(', ')]);
       rows.push(['Adresse',[[k.strasse,k.nr].filter(Boolean).join(' '),[k.plz,k.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ')]);
@@ -1036,12 +1082,22 @@ function buildFile(fmt,ctx){
       if(t==='R'&&d.refO) rows.push(['Ihre Offerte',d.refO]);
       rows.push([]);
       const h0=rows.length; rows.push(['Pos.','Bezeichnung','Menge','Einheit','Ansatz CHF','Betrag CHF']);
-      R.L.forEach((x,i)=>rows.push([i+1,clean(x.txt),+x.qty.toFixed(3),x.unit,r2(x.rate),x.amt]));
-      rows.push([]);
-      rows.push(['','Zwischensumme','','','',R.netto]);
-      if(p.mwstOn) rows.push(['','MWST '+fmtQ(n(p.mwstSatz))+' %','','','',R.mwst]);
-      if(Math.abs(R.rund)>0.0001) rows.push(['','Rundung','','','',R.rund]);
-      rows.push(['','Total CHF','','','',R.total]);
+      if(A){
+        rows.push([1,'Anzahlung'+(AZ.pct!==null?' '+fmtQ(AZ.pct)+' %':'')+' der Auftragssumme'+(d.refO?' gemäss Offerte '+d.refO:''),1,'Pauschal',AZ.a,AZ.a]);
+        rows.push([]);
+        rows.push(['','Anzahlung CHF','','','',AZ.a]);
+        rows.push(['','Auftragssumme total','','','',R.total]);
+        rows.push(['','Restzahlung nach Abschluss','','','',AZ.restO]);
+      }else{
+        R.L.forEach((x,i)=>rows.push([i+1,clean(x.txt),+x.qty.toFixed(3),x.unit,r2(x.rate),x.amt]));
+        rows.push([]);
+        rows.push(['','Zwischensumme','','','',R.netto]);
+        if(p.mwstOn) rows.push(['','MWST '+fmtQ(n(p.mwstSatz))+' %','','','',R.mwst]);
+        if(Math.abs(R.rund)>0.0001) rows.push(['','Rundung','','','',R.rund]);
+        rows.push(['','Total CHF','','','',R.total]);
+        if(t==='R'&&AZ.erh>0){rows.push(['','Abzüglich Anzahlung'+(d.anzRef?' '+d.anzRef:''),'','','',-AZ.erh]);rows.push(['','Noch zu bezahlen CHF','','','',AZ.rest]);}
+        if(t!=='R'&&AZ.a>0){rows.push(['','Anzahlung bei Auftrag','','','',AZ.a]);rows.push(['','Restzahlung nach Abschluss','','','',AZ.restO]);}
+      }
       return {rows,head:h0,fn:safeName(base)+'.xlsx',make:()=>{
         const ws=XLSX.utils.aoa_to_sheet(rows);
         ws['!cols']=[{wch:12},{wch:52},{wch:9},{wch:9},{wch:12},{wch:13}];
@@ -1050,7 +1106,7 @@ function buildFile(fmt,ctx){
         return new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
       }};
     }
-    const desc=bookText(t,nr), amt=R.total.toFixed(2);
+    const desc=bookText(t,nr), amt=pay.toFixed(2);
     if(fmt==='bexio'){
       const head=['Datum','Belegnummer','Beschreibung','Konto Soll','Konto Haben','Betrag','Währung','MWST-Satz'];
       const row=[dCH(isoD(d.datum)),nr,desc,String(p.kSoll),String(p.kHaben),amt,'CHF',p.mwstOn?fmtQ(n(p.mwstSatz)):''];
@@ -1073,7 +1129,7 @@ const NOTES={
   banana:'Buchung für Banana: Aktionen → In Buchhaltung importieren → Buchungen → Textdatei mit Spaltenüberschrift. Konten unter „Preise, Fristen & MWST“.'
 };
 function dmMsg(m,err){const t=$('dm-msg');t.textContent=m||'';t.className='toast'+(err?' err':'');}
-function dmTitle(){const c=dmo.ctx;$('dm-title').innerHTML=(c.type==='R'?'Rechnung ':'Offerte ')+esc(c.nr||'')+'<small>'+(c.snap?'aus dem Archiv':(dmo.done?'erstellt – weitere Formate ohne neue Nummer':'Nummer wird beim ersten Speichern oder Senden vergeben'))+'</small>';}
+function dmTitle(){const c=dmo.ctx;$('dm-title').innerHTML=(c.anz?'Anzahlungsrechnung ':c.type==='R'?'Rechnung ':'Offerte ')+esc(c.nr||'')+'<small>'+(c.snap?'aus dem Archiv':(dmo.done?'erstellt – weitere Formate ohne neue Nummer':'Nummer wird beim ersten Speichern oder Senden vergeben'))+'</small>';}
 function tableHtml(rows,head){
   return '<div class="ptable"><table>'+rows.map((r,i)=>{const tag=i===head?'th':'td';return '<tr>'+r.map(v=>`<${tag}>${esc(typeof v==='number'?(Number.isInteger(v)&&Math.abs(v)<1000&&i>head&&r.indexOf(v)===0?v:fmt(v)):v)}</${tag}>`).join('')+'</tr>';}).join('')+'</table></div>';
 }
@@ -1106,11 +1162,13 @@ async function dmRender(){
     }else box.innerHTML=tableHtml(f.rows,f.head);
   }catch(e){ if(tok===dmo.tok){box.innerHTML='';dmMsg('Datei konnte nicht erstellt werden: '+(e.message||e),true);} }
 }
-function openDoc(type,arch){
-  calc();
+function openDoc(type,opts){
+  opts=opts||{}; calc();
   if(!window.jspdf||!window.qrcode){toast('PDF-Bibliothek nicht geladen. Seite neu laden und nochmals versuchen.',true);return;}
-  if(!arch&&!R.L.length){toast('Zuerst mindestens eine Position erfassen.',true);return;}
-  dmo.ctx=arch?{type,snap:arch.snap,nr:arch.nr||''}:{type,nr:state.doc[type==='R'?'nrR':'nrO']};
+  if(!opts.snap&&!R.L.length){toast('Zuerst mindestens eine Position erfassen.',true);return;}
+  const anz=!!(opts.anz||(opts.snap&&opts.snap.anzRechnung));
+  if(anz&&!opts.snap&&!(anzInfo().a>0)){toast('Zuerst unter „Kunde & Auftrag“ eine Anzahlung eintragen.',true);return;}
+  dmo.ctx=opts.snap?{type,snap:opts.snap,nr:opts.nr||'',anz}:{type,nr:state.doc[type==='R'?'nrR':'nrO'],anz};
   dmo.done=false; if(type!=='R'&&(dmo.fmt==='bexio'||dmo.fmt==='banana')) dmo.fmt='pdf';
   document.querySelectorAll('.mfmt button').forEach(b=>{b.disabled=(type!=='R'&&(b.dataset.fmt==='bexio'||b.dataset.fmt==='banana'));b.title=b.disabled?'Nur für Rechnungen':'';});
   $('dm-share').hidden=!(CLOUD&&navigator.canShare&&navigator.share);
@@ -1129,11 +1187,12 @@ function dmFinish(){
   const c=dmo.ctx;
   if(c.snap||dmo.done) return;
   dmo.done=true;
-  if(typeof cloudArchive==='function') cloudArchive(c.type,c.nr);
+  if(typeof cloudArchive==='function') cloudArchive(c.type,c.nr,c.anz);
   const key=c.type==='R'?'nrR':'nrO';
   if(state.doc[key]===c.nr){state.doc[key]=String(state.doc[key]).replace(/(\d+)(?!.*\d)/,m=>String(+m+1).padStart(m.length,'0'));$('d-'+key).value=state.doc[key];}
+  if(c.anz){state.doc.anzRef=c.nr;$('d-anzRef').value=c.nr;if(!n(state.doc.anzErh)){state.doc.anzErh=String(anzInfo().a);$('d-anzErh').value=state.doc.anzErh;}}
   calc(); dmTitle();
-  toast((c.type==='R'?'Rechnung ':'Offerte ')+c.nr+' erstellt. Nächste Nummer: '+state.doc[key]);
+  toast((c.anz?'Anzahlungsrechnung ':c.type==='R'?'Rechnung ':'Offerte ')+c.nr+' erstellt. Nächste Nummer: '+state.doc[key]+(c.anz?'. Die Anzahlung wird auf der Schlussrechnung abgezogen.':''));
 }
 async function dmDeliver(mode){
   const f=dmo.file; if(!f) return;
@@ -1165,13 +1224,13 @@ $('addP').addEventListener('click',()=>{state.p.push({txt:'',qty:1,unit:'Std.',r
 $('svgOn').addEventListener('change',e=>{state.svgOn=e.target.checked;calc();});
 $('svgAmt').addEventListener('input',e=>{state.svgAmt=e.target.value;calc();});
 $('round5').addEventListener('change',e=>{state.round5=e.target.checked;calc();});
-$('einr').addEventListener('change',e=>{state.einr=e.target.checked;calc();});
 $('pdfO').addEventListener('click',()=>openDoc('O'));
 $('pdfR').addEventListener('click',()=>openDoc('R'));
+$('pdfA').addEventListener('click',()=>openDoc('R',{anz:true}));
 $('resetAll').addEventListener('click',()=>{
   state.fr={olive:0,holz:0,epoxy:0,maschine:0,laser:0,arbeit:0};state.g=[];state.p=[];state.svgOn=false;state.svgAmt=state.prices.svgMin;
   state.kunde={firma:'',kontakt:'',strasse:'',nr:'',plz:'',ort:''};
-  state.doc.projekt='';state.doc.bem='';state.doc.refO='';state.doc.datum=today();
+  state.doc.projekt='';state.doc.bem='';state.doc.refO='';state.doc.anz='';state.doc.anzTyp='chf';state.doc.anzErh='';state.doc.anzRef='';state.doc.datum=today();
   init();toast('Neuer Auftrag: Kunde und Mengen geleert. Preise, Firma und Nummern bleiben.');
 });
 $('copy').addEventListener('click',()=>{
@@ -1181,9 +1240,9 @@ $('copy').addEventListener('click',()=>{
 });
 
 function init(){
-  $('svgOn').checked=!!state.svgOn; $('svgAmt').value=state.svgAmt; $('round5').checked=state.round5!==false; $('einr').checked=state.einr!==false;
+  $('svgOn').checked=!!state.svgOn; $('svgAmt').value=state.svgAmt; $('round5').checked=state.round5!==false;
   ['firma','kontakt','strasse','nr','plz','ort'].forEach(k=>bindText('k-'+k,state.kunde,k));
-  ['projekt','datum','nrO','nrR','bem','refO'].forEach(k=>bindText('d-'+k,state.doc,k));
+  ['projekt','datum','nrO','nrR','bem','refO','anz','anzTyp','anzErh','anzRef'].forEach(k=>bindText('d-'+k,state.doc,k));
   ['name','inhaber','strasse','nr','plz','ort','tel','mail','web','iban','mwstnr'].forEach(k=>bindText('f-'+k,state.firma,k));
   if(!state.doc.datum){state.doc.datum=today();$('d-datum').value=state.doc.datum;}
   showLogo(); buildFr(); buildG(); buildP(); buildSettings(); calc();
@@ -1260,11 +1319,12 @@ function cloudOnSave(){
   if(j===lastSet) return;
   setTimer=setTimeout(()=>{setTimer=null;pushSettings();},1500);
 }
-async function cloudArchive(type,nr){
+async function cloudArchive(type,nr,anz){
   if(!CLOUD||!sb||!cuser) return;
-  const snap={}; SNAP_KEYS.forEach(k=>snap[k]=JSON.parse(JSON.stringify(state[k])));
+  const snap={}; SNAP_KEYS.forEach(k=>snap[k]=JSON.parse(JSON.stringify(state[k]))); if(anz) snap.anzRechnung=true;
+  const AZ=anzInfo();
   const row={typ:type,nr:nr||null,datum:/^\d{4}-\d{2}-\d{2}$/.test(state.doc.datum||'')?state.doc.datum:null,
-    kunde:(state.kunde.firma||state.kunde.kontakt||'').trim()||null,projekt:(state.doc.projekt||'').trim()||null,total:R.total,status:'offen',snapshot:snap};
+    kunde:(state.kunde.firma||state.kunde.kontakt||'').trim()||null,projekt:(state.doc.projekt||'').trim()||null,total:anz?AZ.a:(type==='R'?AZ.rest:R.total),status:'offen',snapshot:snap};
   const {error}=await sb.from('kalk_dokumente').insert(row);
   if(error){toast('PDF erstellt, aber nicht im Archiv gespeichert: '+errText(error),true);return;}
   loadArchive();
@@ -1295,7 +1355,7 @@ function renderArchive(){
     const d=r.datum?parseD(r.datum):new Date(r.created_at);
     const ds=String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+d.getFullYear();
     return `<div class="arow" data-id="${r.id}">
-      <div class="ameta"><span class="chip ${r.typ}">${r.typ==='R'?'Rechnung':'Offerte'}</span><b>${esc(r.nr||'–')}</b><span class="note">${ds}</span></div>
+      <div class="ameta"><span class="chip ${r.typ}">${r.typ==='R'?(r.snapshot&&r.snapshot.anzRechnung?'Anzahlung':'Rechnung'):'Offerte'}</span><b>${esc(r.nr||'–')}</b><span class="note">${ds}</span></div>
       <div class="awho"><b>${esc(r.kunde||'Ohne Kunde')}</b><span class="note">${esc(r.projekt||'')}</span></div>
       <div class="amt">${fmt(+r.total||0)}</div>
       <div class="field astat"><select data-act="status" aria-label="Status">${STAT[r.typ].map(([v,l])=>`<option value="${v}"${v===r.status?' selected':''}>${l}</option>`).join('')}</select></div>
@@ -1308,7 +1368,8 @@ function renderArchive(){
 function openFromArchive(r){
   const s=r.snapshot||{};
   ['fr','g','p','svgOn','svgAmt','round5','einr','kunde'].forEach(k=>{if(s[k]!==undefined) state[k]=JSON.parse(JSON.stringify(s[k]));});
-  if(s.doc){state.doc.projekt=s.doc.projekt||'';state.doc.bem=s.doc.bem||'';}
+  if(s.doc){state.doc.projekt=s.doc.projekt||'';state.doc.bem=s.doc.bem||'';['anz','anzTyp','anzErh','anzRef'].forEach(k=>{if(s.doc[k]!==undefined) state.doc[k]=s.doc[k];});}
+  if(s.anzRechnung){state.doc.anzRef=r.nr||'';state.doc.anzErh=String(r.total||'');}
   state.doc.refO=r.typ==='O'?(r.nr||''):((s.doc&&s.doc.refO)||'');
   state.doc.datum=today();
   init(); showTab('werk'); window.scrollTo(0,0);
